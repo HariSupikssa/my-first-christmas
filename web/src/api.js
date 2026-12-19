@@ -30,4 +30,6 @@ export const createGroup = (body) => call('/groups', { body });
 export const getInvite = (id) => call(`/groups/${id}`);
 export const joinGroup = (id, body) => call(`/groups/${id}/members`, { body });
 export const sendAnswer = (id, token, answer) => call(`/groups/${id}/answer`, { body: { answer }, token });
+export const sendPrefs = (id, token, prefs) => call(`/groups/${id}/prefs`, { body: prefs, token });
+export const sendPlan = (id, token, change) => call(`/groups/${id}/plan`, { body: change, token });
 export const getView = (id, token) => call(`/groups/${id}/me`, { token });

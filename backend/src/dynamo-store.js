@@ -40,7 +40,7 @@ export function createDynamoStore(TableName) {
             {
               Put: {
                 TableName,
-                Item: { pk: group.id, sk: 'META', name: group.name, memberCount: 1, expiresAt: expiresAt() },
+                Item: { pk: group.id, sk: 'META', name: group.name, memberCount: 1, planVersion: 0, expiresAt: expiresAt() },
                 ConditionExpression: 'attribute_not_exists(pk)',
               },
             },
@@ -64,7 +64,14 @@ export function createDynamoStore(TableName) {
       const members = Items.filter((item) => item.sk.startsWith('MEMBER#')).sort((a, b) =>
         a.joinedAt.localeCompare(b.joinedAt),
       );
-      return { id, name: meta.name, unlocked: Boolean(meta.unlockedAt), members };
+      return {
+        id,
+        name: meta.name,
+        unlocked: Boolean(meta.unlockedAt),
+        plan: meta.plan ?? null,
+        planVersion: meta.planVersion,
+        members,
+      };
     },
 
     // Counting and adding happen together, so two people can't take the last place.
@@ -106,6 +113,34 @@ export function createDynamoStore(TableName) {
               },
             ]
           : []),
+      ]),
+
+    setPrefs: (groupId, memberId, prefs) =>
+      transact([
+        {
+          Update: {
+            TableName,
+            Key: memberKey(groupId, memberId),
+            UpdateExpression: 'SET prefs = :prefs',
+            ConditionExpression: 'attribute_exists(pk)',
+            ExpressionAttributeValues: { ':prefs': prefs },
+          },
+        },
+      ]),
+
+    // Saves only if nobody else changed the plan since it was read.
+    savePlan: (groupId, plan, version) =>
+      transact([
+        {
+          Update: {
+            TableName,
+            Key: metaKey(groupId),
+            UpdateExpression: 'SET #plan = :plan, planVersion = :next',
+            ConditionExpression: 'planVersion = :version',
+            ExpressionAttributeNames: { '#plan': 'plan' },
+            ExpressionAttributeValues: { ':plan': plan, ':version': version, ':next': version + 1 },
+          },
+        },
       ]),
 
     // Checks each yes again while unlocking, in case someone just changed their mind.

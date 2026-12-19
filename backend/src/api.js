@@ -1,4 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { LIMITS, MISSIONS } from './missions.js';
+import { buildPlan, repairPlan } from './planner.js';
 
 export const MAX_MEMBERS = 8;
 export const YES_NEEDED = 3;
@@ -18,6 +20,21 @@ function cleanName(value, label) {
   if (!name) throw new ApiError(400, `${label} can't be empty.`);
   if (name.length > 30) throw new ApiError(400, `${label} must be 30 characters or fewer.`);
   return name;
+}
+
+// Times are minutes since midnight, in half hours from 4 PM to midnight.
+function cleanPrefs({ budget, from, to, limits }) {
+  const isTime = (t) => Number.isInteger(t) && t >= 960 && t <= 1440 && t % 30 === 0;
+  if (!Number.isInteger(budget) || budget < 0 || budget > 5000) {
+    throw new ApiError(400, 'Budget must be between ₹0 and ₹5,000.');
+  }
+  if (!isTime(from) || !isTime(to) || from >= to) {
+    throw new ApiError(400, 'Your finish time must be later than your start time.');
+  }
+  if (!Array.isArray(limits) || !limits.every((limit) => LIMITS.includes(limit))) {
+    throw new ApiError(400, "We don't know one of those limits.");
+  }
+  return { budget, from, to, limits: [...new Set(limits)] };
 }
 
 // Only a hash of the secret is stored, so reading the table doesn't let anyone in.
@@ -67,9 +84,67 @@ export function createApi(store) {
       members: group.members.map((m) => ({
         id: m.id,
         name: m.name,
-        ...(group.unlocked && { in: m.answer === 'yes' }),
+        // "ready" says that they've answered, never what they said.
+        ...(group.unlocked && { in: m.answer === 'yes', ready: m.answer === 'yes' && Boolean(m.prefs) }),
       })),
+      ...(group.unlocked && me.answer === 'yes' && { prefs: me.prefs ?? null, plan: planView(group) }),
     };
+  }
+
+  function planView({ plan, planVersion, members }) {
+    if (!plan) return null;
+    return {
+      version: planVersion,
+      note: plan.note,
+      items: plan.items.map(({ missionId, start, end, done, roles }) => {
+        const { title, how, phase, cost } = MISSIONS.find((m) => m.id === missionId);
+        return {
+          id: missionId, title, how, phase, cost, start, end, done,
+          roles: roles.map(({ role, people }) => ({
+            role,
+            people: people.map((id) => ({ id, name: members.find((m) => m.id === id).name })),
+          })),
+        };
+      }),
+    };
+  }
+
+  async function getPlanner(groupId, token) {
+    const group = await unlockIfReady(await getGroup(groupId));
+    const me = findMember(group, token);
+    if (!group.unlocked || me.answer !== 'yes') throw new ApiError(403, "You're not part of this evening yet.");
+    return { group, me };
+  }
+
+  function startPlan(group) {
+    const ready = group.members.filter((m) => m.answer === 'yes' && m.prefs);
+    if (ready.length < YES_NEEDED) throw new ApiError(409, `At least ${YES_NEEDED} people need to fill this in first.`);
+    const { plan, problem } = buildPlan({
+      prefs: ready.map((m) => m.prefs),
+      people: ready.map((m) => m.id),
+      seed: group.id,
+    });
+    if (problem) throw new ApiError(422, problem);
+    return plan;
+  }
+
+  function changePlan(plan, { action, missionId, lost = 0 }) {
+    const next = plan.items.find((i) => !i.done);
+    const target = plan.items.find((i) => i.missionId === missionId && !i.done);
+    if (![0, 15, 30, 60].includes(lost)) throw new ApiError(400, 'Pick how much time you lost.');
+    if (action === 'done' && target && target === next) {
+      return {
+        ...plan,
+        note: null,
+        items: plan.items.map((i) => (i === target ? { ...i, done: true } : i)),
+      };
+    }
+    // Only the current mission can cost you time. Later ones haven't started.
+    if (action === 'failed' && target) {
+      return repairPlan(plan, { failedId: missionId, lost: target === next ? lost : 0 });
+    }
+    if (action === 'late' && next && lost) return repairPlan(plan, { lost });
+    throw new ApiError(400, "That can't be done to this plan.");
   }
 
   return {
@@ -113,6 +188,26 @@ export function createApi(store) {
       if (!(await store.setAnswer(groupId, me.id, body.answer))) {
         throw new ApiError(409, 'The evening is already on, so answers are final.');
       }
+      return this.getView(groupId, token);
+    },
+
+    async setPrefs(groupId, token, body) {
+      const { group, me } = await getPlanner(groupId, token);
+      if (group.plan) throw new ApiError(409, 'The evening is already planned. Start it over to change this.');
+      await store.setPrefs(groupId, me.id, cleanPrefs(body));
+      return this.getView(groupId, token);
+    },
+
+    // The version stops two people changing the same plan at the same time.
+    async updatePlan(groupId, token, body) {
+      const { group } = await getPlanner(groupId, token);
+      const stale = new ApiError(409, 'Someone just changed the plan. Take another look.');
+      if (body.version !== (group.plan ? group.planVersion : null)) throw stale;
+      let plan = null;
+      if (body.action === 'start') plan = startPlan(group);
+      else if (!group.plan) throw stale;
+      else if (body.action !== 'reset') plan = changePlan(group.plan, body);
+      if (!(await store.savePlan(groupId, plan, group.planVersion))) throw stale;
       return this.getView(groupId, token);
     },
   };
