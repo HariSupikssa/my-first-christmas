@@ -93,3 +93,16 @@ select { width: 100%; min-height: 3rem; padding: .5rem .75rem; font: inherit; co
 .actions button { min-height: 2.75rem; padding: .5rem 1rem; }
 .lost { padding: .875rem 1rem; background: var(--panel); border-radius: .625rem; }
 @media (prefers-reduced-motion: reduce) { .note { animation: none; } }
+
+.tabs { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; }
+.tabs button { min-height: 2.75rem; padding: 0; color: var(--soft); background: none; border-radius: 0; border-bottom: 3px solid transparent; font-weight: 600; }
+.tabs button:hover { color: var(--text); }
+.tabs [aria-current] { color: var(--text); border-color: var(--glow); }
+.steps { margin: 0 0 2rem; padding-left: 1.25rem; }
+.steps li { margin-bottom: .625rem; padding-left: .25rem; }
+.steps li::marker { color: var(--glow); font-weight: 700; }
+.options { display: grid; gap: .5rem; }
+.report { padding: 1.25rem; margin-bottom: 1.25rem; color: #2a1c00; background: var(--text); border-radius: .625rem; }
+.report p { margin: 0; }
+.report blockquote { margin: .5rem 0 0; font: 700 1.625rem/1.25 Georgia, 'Times New Roman', serif; overflow-wrap: anywhere; }
+.over { display: block; margin-top: 2rem; }

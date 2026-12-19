@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createGroup, getInvite, getToken, getView, joinGroup, saveToken, sendAnswer, sendPlan, sendPrefs } from './api.js';
+import { createGroup, getInvite, getToken, getView, joinGroup, saveToken, sendAnswer, sendPlan, sendPrefs, sendSpy } from './api.js';
 import { Evening } from './evening.jsx';
+import { Spy } from './spy.jsx';
 import { Invite, Page, useSend } from './ui.jsx';
 import './style.css';
 
@@ -122,6 +123,7 @@ function Join({ groupId, onJoined }) {
 }
 
 function Lobby({ groupId, token, onSignedOut }) {
+  const [tab, setTab] = useState('evening');
   const [view, setView] = useState();
   const [error, setError] = useState();
 
@@ -155,10 +157,25 @@ function Lobby({ groupId, token, onSignedOut }) {
   const answer = async (value) => setView(await sendAnswer(groupId, token, value));
   const offline = error && <p className="error" role="status">{error.message} Trying again…</p>;
   if (view.unlocked) {
+    const top = (
+      <>
+        {view.me.answer === 'yes' && <Tabs tab={tab} onChange={setTab} />}
+        {offline}
+      </>
+    );
+    if (tab === 'spy') {
+      return (
+        <Spy
+          view={view}
+          top={top}
+          onSpy={async (change) => setView(await sendSpy(groupId, token, { round: view.spy?.round, ...change }))}
+        />
+      );
+    }
     return (
       <Evening
         view={view}
-        offline={offline}
+        top={top}
         onAnswer={answer}
         onPrefs={async (prefs) => setView(await sendPrefs(groupId, token, prefs))}
         onPlan={async (change) =>
@@ -180,6 +197,16 @@ function Lobby({ groupId, token, onSignedOut }) {
         ))}
       </ul>
     </Page>
+  );
+}
+
+function Tabs({ tab, onChange }) {
+  return (
+    <nav className="tabs">
+      {[['evening', 'The evening'], ['spy', "Santa's Spy"]].map(([id, label]) => (
+        <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => onChange(id)}>{label}</button>
+      ))}
+    </nav>
   );
 }
 

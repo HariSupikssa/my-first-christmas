@@ -40,7 +40,7 @@ export function createDynamoStore(TableName) {
             {
               Put: {
                 TableName,
-                Item: { pk: group.id, sk: 'META', name: group.name, memberCount: 1, planVersion: 0, expiresAt: expiresAt() },
+                Item: { pk: group.id, sk: 'META', name: group.name, memberCount: 1, planVersion: 0, spyVersion: 0, expiresAt: expiresAt() },
                 ConditionExpression: 'attribute_not_exists(pk)',
               },
             },
@@ -70,6 +70,8 @@ export function createDynamoStore(TableName) {
         unlocked: Boolean(meta.unlockedAt),
         plan: meta.plan ?? null,
         planVersion: meta.planVersion,
+        spy: meta.spy ?? null,
+        spyVersion: meta.spyVersion,
         members,
       };
     },
@@ -128,17 +130,17 @@ export function createDynamoStore(TableName) {
         },
       ]),
 
-    // Saves only if nobody else changed the plan since it was read.
-    savePlan: (groupId, plan, version) =>
+    // field is 'plan' or 'spy'. Saves only if nobody changed it since it was read.
+    save: (groupId, field, value, version) =>
       transact([
         {
           Update: {
             TableName,
             Key: metaKey(groupId),
-            UpdateExpression: 'SET #plan = :plan, planVersion = :next',
-            ConditionExpression: 'planVersion = :version',
-            ExpressionAttributeNames: { '#plan': 'plan' },
-            ExpressionAttributeValues: { ':plan': plan, ':version': version, ':next': version + 1 },
+            UpdateExpression: 'SET #field = :value, #version = :next',
+            ConditionExpression: '#version = :version',
+            ExpressionAttributeNames: { '#field': field, '#version': `${field}Version` },
+            ExpressionAttributeValues: { ':value': value, ':version': version, ':next': version + 1 },
           },
         },
       ]),

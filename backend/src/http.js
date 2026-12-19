@@ -39,6 +39,9 @@ export function createHandler(api) {
         if (method === 'POST' && action === 'plan') {
           return reply(200, await api.updatePlan(groupId, token, parseBody(event)));
         }
+        if (method === 'POST' && action === 'spy') {
+          return reply(200, await api.updateSpy(groupId, token, parseBody(event)));
+        }
         if (method === 'GET' && action === 'me') return reply(200, await api.getView(groupId, token));
       }
       throw new ApiError(404, 'Not found.');

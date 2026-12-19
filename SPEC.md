@@ -40,7 +40,8 @@ In India, plenty of people enjoy Christmas from the outside. They like the light
 
 ## Feature 3: Santa's Spy
 
-- The draw is a single loop, so nobody gets themselves.
+- Nobody draws themselves. Two people may draw each other, because ruling that out would give people a clue.
+- It needs three people, but with only three you can work out your Santa. Four or more keeps it secret.
 - Each Santa picks or writes one question. These are shuffled with decoy questions.
 - Everyone answers every question about themselves.
 - Each Santa sees only their own person's answer to their own question.

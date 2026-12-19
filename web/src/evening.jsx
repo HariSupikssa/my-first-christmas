@@ -20,15 +20,15 @@ function clock(minutes) {
   return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
-export function Evening({ view, offline, onAnswer, onPrefs, onPlan }) {
+export function Evening({ view, top, onAnswer, onPrefs, onPlan }) {
   const [editing, setEditing] = useState(false);
-  if (view.me.answer !== 'yes') return <LateYes view={view} offline={offline} onAnswer={onAnswer} />;
-  if (view.plan) return <Plan view={view} offline={offline} onPlan={onPlan} />;
+  if (view.me.answer !== 'yes') return <LateYes view={view} top={top} onAnswer={onAnswer} />;
+  if (view.plan) return <Plan view={view} top={top} onPlan={onPlan} />;
   if (!view.prefs || editing) {
     return (
       <Prefs
         view={view}
-        offline={offline}
+        top={top}
         onPrefs={async (prefs) => {
           await onPrefs(prefs);
           setEditing(false);
@@ -36,7 +36,7 @@ export function Evening({ view, offline, onAnswer, onPrefs, onPlan }) {
       />
     );
   }
-  return <Waiting view={view} offline={offline} onPlan={onPlan} onEdit={() => setEditing(true)} />;
+  return <Waiting view={view} top={top} onPlan={onPlan} onEdit={() => setEditing(true)} />;
 }
 
 function WhoSaidYes({ view }) {
@@ -45,13 +45,12 @@ function WhoSaidYes({ view }) {
   return <p className="lead">{sentence[0].toUpperCase() + sentence.slice(1)} said yes.</p>;
 }
 
-function LateYes({ view, offline, onAnswer }) {
+function LateYes({ view, top, onAnswer }) {
   const { busy, send, problem } = useSend(onAnswer);
   return (
-    <Page>
+    <Page top={top}>
       <h1>Christmas is on!</h1>
       <WhoSaidYes view={view} />
-      {offline}
       <section className="question">
         <h2>There's room for you too</h2>
         <button disabled={busy} onClick={() => send('yes')}>Count me in</button>
@@ -61,7 +60,7 @@ function LateYes({ view, offline, onAnswer }) {
   );
 }
 
-function Prefs({ view, offline, onPrefs }) {
+function Prefs({ view, top, onPrefs }) {
   const { busy, send, problem } = useSend(onPrefs);
   const saved = view.prefs ?? { budget: 100, from: 1080, to: 1380, limits: [] };
   function submit(event) {
@@ -83,10 +82,9 @@ function Prefs({ view, offline, onPrefs }) {
     </label>
   );
   return (
-    <Page>
+    <Page top={top}>
       <h1>Christmas is on!</h1>
       <WhoSaidYes view={view} />
-      {offline}
       <form onSubmit={submit}>
         <p className="aside">Your friends won't see these answers. The plan just has to suit everyone.</p>
         <fieldset>
@@ -125,18 +123,17 @@ function Prefs({ view, offline, onPrefs }) {
   );
 }
 
-function Waiting({ view, offline, onPlan, onEdit }) {
+function Waiting({ view, top, onPlan, onEdit }) {
   const { busy, send, problem } = useSend(onPlan);
   const going = view.members.filter((m) => m.in);
   const missing = going.filter((m) => !m.ready);
   const enough = going.length - missing.length >= view.yesNeeded;
   return (
-    <Page>
+    <Page top={top}>
       <h1>{missing.length ? 'Almost there' : 'Everyone is ready'}</h1>
       <p className="lead" aria-live="polite">
         {missing.length ? `Still waiting for ${listNames(missing.map((m) => m.name))}.` : "Let's see what your evening looks like."}
       </p>
-      {offline}
       <section className="question">
         <button disabled={busy || !enough} onClick={() => send({ action: 'start' })}>
           {missing.length && enough ? 'Plan it without them' : 'Plan our evening'}
@@ -150,7 +147,7 @@ function Waiting({ view, offline, onPlan, onEdit }) {
   );
 }
 
-function Plan({ view, offline, onPlan }) {
+function Plan({ view, top, onPlan }) {
   const { plan, me } = view;
   const { busy, send, problem } = useSend(onPlan);
   const [failing, setFailing] = useState(null);
@@ -161,14 +158,13 @@ function Plan({ view, offline, onPlan }) {
     setFailing(null);
   };
   return (
-    <Page>
+    <Page top={top}>
       <h1>{next ? 'Your evening' : "That's a wrap"}</h1>
       <p className="lead">
         {next
           ? `Finishes at ${clock(plan.items.at(-1).end)}. ${total ? `About ₹${total} each.` : "It won't cost you anything."}`
           : 'You did Christmas. Same time next year?'}
       </p>
-      {offline}
       <div aria-live="polite">{plan.note && <p className="note" key={plan.version}>{plan.note}</p>}</div>
       {problem}
       <ol className="plan">

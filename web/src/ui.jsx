@@ -11,11 +11,14 @@ export function Lights({ lit = 8 }) {
   );
 }
 
-export function Page({ lit, children }) {
+export function Page({ lit, top, children }) {
   return (
     <>
       <Lights lit={lit} />
-      <main>{children}</main>
+      <main>
+        {top}
+        {children}
+      </main>
     </>
   );
 }

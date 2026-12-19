@@ -3,7 +3,7 @@ export function createMemoryStore() {
   const groups = new Map();
   return {
     async createGroup(group, member) {
-      groups.set(group.id, { ...group, unlocked: false, plan: null, planVersion: 0, members: [member] });
+      groups.set(group.id, { ...group, unlocked: false, plan: null, planVersion: 0, spy: null, spyVersion: 0, members: [member] });
     },
     async getGroup(id) {
       return structuredClone(groups.get(id));
@@ -24,10 +24,11 @@ export function createMemoryStore() {
       groups.get(groupId).members.find((m) => m.id === memberId).prefs = prefs;
       return true;
     },
-    async savePlan(groupId, plan, version) {
+    async save(groupId, field, value, version) {
       const group = groups.get(groupId);
-      if (group.planVersion !== version) return false;
-      Object.assign(group, { plan: structuredClone(plan), planVersion: version + 1 });
+      if (group[`${field}Version`] !== version) return false;
+      group[field] = structuredClone(value);
+      group[`${field}Version`] = version + 1;
       return true;
     },
     async unlock(groupId, yesIds) {
