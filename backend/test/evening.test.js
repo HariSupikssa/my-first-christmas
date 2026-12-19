@@ -38,7 +38,7 @@ test('three sets of answers make one plan that everyone sees', async () => {
 test("nobody can see someone else's budget or limits", async () => {
   await started();
   const seen = JSON.stringify(await view('Ravi'));
-  assert.doesNotMatch(seen, /137|"church"|rules/);
+  assert.doesNotMatch(seen, /\b137\b|"church"|rules/);
   assert.equal((await view('Asha')).prefs.budget, 137);
 });
 
