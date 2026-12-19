@@ -1,0 +1,9 @@
+{
+  "name": "my-first-christmas-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node local-server.js",
+    "test": "node --test"
+  }
+}
