@@ -1,0 +1,47 @@
+:root {
+  color-scheme: dark;
+  --night: #14213a;
+  --panel: #1e2f50;
+  --line: #4a5f88;
+  --text: #f5efe2;
+  --soft: #b9c4da;
+  --glow: #ffc14d;
+  --error: #ffab9e;
+  font: 1.0625rem/1.5 ui-rounded, 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; background: var(--night); color: var(--text); }
+main { max-width: 27rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+
+h1 { font: 700 clamp(2.25rem, 10vw, 3rem)/1.08 Georgia, 'Times New Roman', serif; margin: 0 0 .75rem; text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font-size: 1.125rem; margin: 2rem 0 .5rem; }
+.lead { color: var(--soft); margin: 0 0 2rem; text-wrap: pretty; }
+a { color: var(--glow); }
+
+.lights { display: flex; justify-content: space-around; max-width: 40rem; margin: 0 auto; padding: 0 1rem; border-top: 3px solid #0b1426; }
+.bulb { width: 14px; height: 22px; border-radius: 40% 40% 50% 50%; background: #34466b; border-top: 6px solid #0b1426; transition: background .6s, box-shadow .6s; }
+.bulb:nth-child(even) { margin-top: 10px; }
+.bulb.on { --c: var(--glow); background: var(--c); box-shadow: 0 4px 22px 4px color-mix(in srgb, var(--c) 55%, transparent); }
+.bulb.on:nth-child(3n + 2) { --c: #ff7a66; }
+.bulb.on:nth-child(3n) { --c: #7ed6a5; }
+
+form { display: grid; gap: 1.25rem; }
+label { display: grid; gap: .375rem; font-weight: 600; }
+small { color: var(--soft); font-weight: 400; font-size: .9375rem; }
+input { width: 100%; min-height: 3rem; padding: .625rem .875rem; font: inherit; color: var(--text); background: var(--panel); border: 1.5px solid var(--line); border-radius: .625rem; }
+input::placeholder { color: #93a2c0; }
+button { min-height: 3.125rem; padding: .75rem 1.25rem; font: inherit; font-weight: 700; color: #2a1c00; background: var(--glow); border: 0; border-radius: .625rem; cursor: pointer; }
+button:hover { background: #ffd071; }
+button:disabled { opacity: .65; cursor: default; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.error { color: var(--error); margin: 0; }
+
+.invite { display: grid; gap: .75rem; padding: 1.125rem; background: var(--panel); border-radius: .875rem; margin-top: 1.5rem; }
+.invite p { margin: 0; }
+.invite input { background: var(--night); font-size: .9375rem; }
+
+.people { list-style: none; margin: 0; padding: 0; }
+.people li { padding: .75rem 0; border-bottom: 1px solid #2b3d62; overflow-wrap: anywhere; }
+.people span { color: var(--soft); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
