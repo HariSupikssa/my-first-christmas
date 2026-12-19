@@ -8,12 +8,29 @@ const KEEP_DAYS = 30;
 export function createDynamoStore(TableName) {
   const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
   const expiresAt = () => Math.floor(Date.now() / 1000) + KEEP_DAYS * 86400;
+  const metaKey = (groupId) => ({ pk: groupId, sk: 'META' });
+  const memberKey = (groupId, memberId) => ({ pk: groupId, sk: `MEMBER#${memberId}` });
   const memberItem = (groupId, member) => ({
-    pk: groupId,
-    sk: `MEMBER#${member.id}`,
+    ...memberKey(groupId, member.id),
     expiresAt: expiresAt(),
     ...member,
   });
+
+  // Returns false if a condition wasn't met. Friends tapping at the same moment
+  // can collide, so those attempts are retried.
+  async function transact(TransactItems) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await db.send(new TransactWriteCommand({ TransactItems }));
+        return true;
+      } catch (error) {
+        const reasons = error.CancellationReasons?.map((reason) => reason.Code) ?? [];
+        if (reasons.includes('ConditionalCheckFailed')) return false;
+        if (!reasons.includes('TransactionConflict') || attempt === 5) throw error;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 50));
+      }
+    }
+  }
 
   return {
     async createGroup(group, member) {
@@ -47,38 +64,70 @@ export function createDynamoStore(TableName) {
       const members = Items.filter((item) => item.sk.startsWith('MEMBER#')).sort((a, b) =>
         a.joinedAt.localeCompare(b.joinedAt),
       );
-      return { id, name: meta.name, members };
+      return { id, name: meta.name, unlocked: Boolean(meta.unlockedAt), members };
     },
 
     // Counting and adding happen together, so two people can't take the last place.
-    async addMember(groupId, member, max) {
-      const command = () =>
-        new TransactWriteCommand({
-          TransactItems: [
-            {
-              Update: {
-                TableName,
-                Key: { pk: groupId, sk: 'META' },
-                UpdateExpression: 'ADD memberCount :one',
-                ConditionExpression: 'memberCount < :max',
-                ExpressionAttributeValues: { ':one': 1, ':max': max },
+    addMember: (groupId, member, max) =>
+      transact([
+        {
+          Update: {
+            TableName,
+            Key: metaKey(groupId),
+            UpdateExpression: 'ADD memberCount :one',
+            ConditionExpression: 'memberCount < :max',
+            ExpressionAttributeValues: { ':one': 1, ':max': max },
+          },
+        },
+        { Put: { TableName, Item: memberItem(groupId, member) } },
+      ]),
+
+    // A no is refused once the evening is unlocked. A late yes is always welcome.
+    setAnswer: (groupId, memberId, answer) =>
+      transact([
+        {
+          Update: {
+            TableName,
+            Key: memberKey(groupId, memberId),
+            UpdateExpression: 'SET #answer = :answer',
+            ConditionExpression: 'attribute_exists(pk)',
+            ExpressionAttributeNames: { '#answer': 'answer' },
+            ExpressionAttributeValues: { ':answer': answer },
+          },
+        },
+        ...(answer === 'no'
+          ? [
+              {
+                ConditionCheck: {
+                  TableName,
+                  Key: metaKey(groupId),
+                  ConditionExpression: 'attribute_not_exists(unlockedAt)',
+                },
               },
-            },
-            { Put: { TableName, Item: memberItem(groupId, member) } },
-          ],
-        });
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await db.send(command());
-          return true;
-        } catch (error) {
-          const reasons = error.CancellationReasons?.map((reason) => reason.Code) ?? [];
-          if (reasons.includes('ConditionalCheckFailed')) return false;
-          // Friends opening the link at the same moment can collide. Try again.
-          if (!reasons.includes('TransactionConflict') || attempt === 4) throw error;
-          await new Promise((resolve) => setTimeout(resolve, attempt * 50));
-        }
-      }
-    },
+            ]
+          : []),
+      ]),
+
+    // Checks each yes again while unlocking, in case someone just changed their mind.
+    unlock: (groupId, yesIds) =>
+      transact([
+        {
+          Update: {
+            TableName,
+            Key: metaKey(groupId),
+            UpdateExpression: 'SET unlockedAt = if_not_exists(unlockedAt, :now)',
+            ExpressionAttributeValues: { ':now': new Date().toISOString() },
+          },
+        },
+        ...yesIds.map((id) => ({
+          ConditionCheck: {
+            TableName,
+            Key: memberKey(groupId, id),
+            ConditionExpression: '#answer = :yes',
+            ExpressionAttributeNames: { '#answer': 'answer' },
+            ExpressionAttributeValues: { ':yes': 'yes' },
+          },
+        })),
+      ]),
   };
 }

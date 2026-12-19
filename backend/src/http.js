@@ -30,6 +30,9 @@ export function createHandler(api) {
         if (method === 'POST' && action === 'members') {
           return reply(201, await api.joinGroup(groupId, parseBody(event)));
         }
+        if (method === 'POST' && action === 'answer') {
+          return reply(200, await api.setAnswer(groupId, token, parseBody(event)));
+        }
         if (method === 'GET' && action === 'me') return reply(200, await api.getView(groupId, token));
       }
       throw new ApiError(404, 'Not found.');

@@ -29,4 +29,5 @@ async function call(path, { body, token } = {}) {
 export const createGroup = (body) => call('/groups', { body });
 export const getInvite = (id) => call(`/groups/${id}`);
 export const joinGroup = (id, body) => call(`/groups/${id}/members`, { body });
+export const sendAnswer = (id, token, answer) => call(`/groups/${id}/answer`, { body: { answer }, token });
 export const getView = (id, token) => call(`/groups/${id}/me`, { token });

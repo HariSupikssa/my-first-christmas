@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const MAX_MEMBERS = 8;
+export const YES_NEEDED = 3;
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -45,6 +46,32 @@ export function createApi(store) {
     return member;
   }
 
+  // Runs on reads too, so a group still unlocks if an earlier request died halfway.
+  async function unlockIfReady(group) {
+    const yes = group.members.filter((m) => m.answer === 'yes').map((m) => m.id);
+    if (!group.unlocked && yes.length >= YES_NEEDED) {
+      group.unlocked = await store.unlock(group.id, yes.slice(0, YES_NEEDED));
+    }
+    return group;
+  }
+
+  // Builds the response field by field, so nothing private leaks by accident.
+  // Someone who said no must look exactly like someone who hasn't answered.
+  function viewFor(me, group) {
+    return {
+      id: group.id,
+      name: group.name,
+      unlocked: group.unlocked,
+      yesNeeded: YES_NEEDED,
+      me: { id: me.id, name: me.name, answer: me.answer ?? null },
+      members: group.members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        ...(group.unlocked && { in: m.answer === 'yes' }),
+      })),
+    };
+  }
+
   return {
     async createGroup(body) {
       const groupName = cleanName(body.groupName, 'Group name');
@@ -73,16 +100,20 @@ export function createApi(store) {
       return { groupId, token };
     },
 
-    // Builds the response field by field, so nothing private leaks by accident.
     async getView(groupId, token) {
       const group = await getGroup(groupId);
       const me = findMember(group, token);
-      return {
-        id: group.id,
-        name: group.name,
-        me: { id: me.id, name: me.name },
-        members: group.members.map((m) => ({ id: m.id, name: m.name })),
-      };
+      return viewFor(me, await unlockIfReady(group));
+    },
+
+    // Answers can change until the evening unlocks. After that, a yes is final.
+    async setAnswer(groupId, token, body) {
+      if (body.answer !== 'yes' && body.answer !== 'no') throw new ApiError(400, 'Answer yes or no.');
+      const me = findMember(await getGroup(groupId), token);
+      if (!(await store.setAnswer(groupId, me.id, body.answer))) {
+        throw new ApiError(409, 'The evening is already on, so answers are final.');
+      }
+      return this.getView(groupId, token);
     },
   };
 }

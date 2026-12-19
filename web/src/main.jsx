@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createGroup, getInvite, getToken, getView, joinGroup, saveToken } from './api.js';
+import { createGroup, getInvite, getToken, getView, joinGroup, saveToken, sendAnswer } from './api.js';
 import './style.css';
 
 const REFRESH_MS = 2500;
@@ -170,10 +170,14 @@ function Lobby({ groupId, token, onSignedOut }) {
   if (!view) {
     return error ? <Problem message={error.message} /> : <Page lit={0}><p className="lead">Opening your group…</p></Page>;
   }
+  const answer = async (value) => setView(await sendAnswer(groupId, token, value));
+  const offline = error && <p className="error" role="status">{error.message} Trying again…</p>;
+  if (view.unlocked) return <Unlocked view={view} onAnswer={answer}>{offline}</Unlocked>;
   return (
     <Page lit={view.members.length}>
       <h1>{view.name}</h1>
-      {error && <p className="error" role="status">{error.message} Trying again…</p>}
+      {offline}
+      <Question answer={view.me.answer} yesNeeded={view.yesNeeded} onAnswer={answer} />
       <Invite alone={view.members.length === 1} />
       <h2>Who's here</h2>
       <ul className="people" aria-live="polite">
@@ -181,6 +185,72 @@ function Lobby({ groupId, token, onSignedOut }) {
           <li key={m.id}>{m.name}{m.id === view.me.id && <span> (you)</span>}</li>
         ))}
       </ul>
+    </Page>
+  );
+}
+
+// Sends an answer, and shows a problem if it doesn't go through.
+function useAnswer(onAnswer) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function send(value) {
+    setBusy(true);
+    setError('');
+    try {
+      await onAnswer(value);
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  }
+  return { busy, send, problem: error && <p className="error" role="alert">{error}</p> };
+}
+
+function Question({ answer, yesNeeded, onAnswer }) {
+  const { busy, send, problem } = useAnswer(onAnswer);
+  const choice = (value, label) => (
+    <button className="choice" aria-pressed={answer === value} disabled={busy} onClick={() => send(value)}>
+      {label}
+    </button>
+  );
+  return (
+    <section className="question">
+      <h2>Want to do Christmas together this year?</h2>
+      <div className="choices">
+        {choice('yes', "I'm in")}
+        {choice('no', 'Not this year')}
+      </div>
+      {problem}
+      <p aria-live="polite">
+        {answer
+          ? 'Saved. Only you can see this, and you can still change it.'
+          : `Answer honestly. Nobody sees a no, and a yes stays secret until ${yesNeeded} people say it.`}
+      </p>
+    </section>
+  );
+}
+
+const listNames = (names) => new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(names);
+
+function Unlocked({ view, onAnswer, children }) {
+  const { busy, send, problem } = useAnswer(onAnswer);
+  const inNow = view.members.filter((m) => m.in);
+  const imIn = view.me.answer === 'yes';
+  const names = inNow.map((m) => (m.id === view.me.id ? 'you' : m.name)).sort((a, b) => (b === 'you') - (a === 'you'));
+  const sentence = listNames(names);
+  return (
+    <Page>
+      <h1>Christmas is on!</h1>
+      <p className="lead">{sentence[0].toUpperCase() + sentence.slice(1)} said yes.</p>
+      {children}
+      {!imIn && (
+        <section className="question">
+          <h2>There's room for you too</h2>
+          <button disabled={busy} onClick={() => send('yes')}>Count me in</button>
+          {problem}
+        </section>
+      )}
+      <Invite />
     </Page>
   );
 }
@@ -200,7 +270,7 @@ function Invite({ alone }) {
     <section className="invite">
       <p>{alone ? 'Only you so far. Send this link to your friends.' : 'Still missing someone? Send them this link.'}</p>
       <input readOnly aria-label="Invite link" value={location.href} onFocus={(e) => e.target.select()} />
-      <button onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+      <button className="choice" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
     </section>
   );
 }
