@@ -52,10 +52,11 @@ export function ask(spy, santaId, text) {
 // Anyone who hasn't asked yet gets a random question, so one person can't hold it up.
 // If two Santas ask the same thing it appears once, and both get their answer.
 export function openPoll(spy) {
-  const spare = shuffle(IDEAS);
+  const taken = Object.values(spy.asked);
+  const spare = shuffle(IDEAS.filter((text) => !taken.includes(text)));
   const asked = Object.fromEntries(spy.people.map((id) => [id, spy.asked[id] ?? spare.pop()]));
   const real = [...new Set(Object.values(asked))];
-  const decoys = spare.filter((text) => !real.includes(text)).slice(0, DECOYS);
+  const decoys = spare.slice(0, DECOYS);
   return { ...spy, asked, poll: shuffle([...real, ...decoys]).map((text) => ({ id: newId(), text })) };
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { createApi } from '../src/api.js';
 import { createMemoryStore } from '../src/memory-store.js';
-import { drawNames, IDEAS } from '../src/spy.js';
+import { drawNames, IDEAS, openPoll } from '../src/spy.js';
 
 const names = ['Asha', 'Ravi', 'Meera', 'Dev'];
 let api, groupId, people;
@@ -73,6 +73,15 @@ test('the poll has fakes, and can open without slow people', async () => {
   assert.equal(poll.length, names.length + 3);
   assert.equal(new Set(poll.map((q) => q.text)).size, poll.length);
   assert.ok((await view('Dev')).question);
+});
+
+test('slow people never get a question someone already picked', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  for (let i = 0; i < 500; i++) {
+    const { poll, asked } = openPoll({ ...drawNames(ids), asked: { a: IDEAS[0], b: IDEAS[1] } });
+    assert.equal(new Set(Object.values(asked)).size, ids.length);
+    assert.equal(poll.length, ids.length + 3);
+  }
 });
 
 test('two Santas asking the same thing share one question', async () => {
